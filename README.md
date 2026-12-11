@@ -90,6 +90,10 @@ and **Headroom ×** fields at the bottom of the window and click **Apply** to
 adjust the display caps. The percentile must be greater than 0 and at most 100;
 headroom must be greater than 0. This affects display scaling only, not the
 underlying samples.
+Tab and Shift+Tab cycle through the controls in their displayed order; Enter
+activates a focused button or applies the values in a text field. Press
+Ctrl+Tab to focus the plot, outlined in blue; Shift+Tab from the plot reaches
+the plot toolbar.
 
 Time-axis dates appear when the date changes. Gaps longer than 10 minutes are
 shaded and labeled with the time between saved samples; plotted lines are

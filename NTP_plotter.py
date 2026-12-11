@@ -7,6 +7,7 @@ import time
 import math
 import socket
 import struct
+import tkinter as tk
 from datetime import datetime, timedelta
 from tkinter import messagebox, ttk
 
@@ -15,8 +16,6 @@ matplotlib.use("TkAgg")
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.ticker import FuncFormatter, MaxNLocator
-from matplotlib.widgets import TextBox, Button
-
 from ntp_settings import load_settings, save_settings
 
 
@@ -888,29 +887,25 @@ def adapt_y_ticks(event=None):
 fig.canvas.mpl_connect("resize_event", adapt_y_ticks)
 adapt_y_ticks()
 
-percentile_text = TextBox(
-    fig.add_axes([0.05, 0.05, 0.10, 0.05]),
-    "",
-    initial=str(CAP_PERCENTILE),
-)
-headroom_text = TextBox(
-    fig.add_axes([0.27, 0.05, 0.10, 0.05]),
-    "",
-    initial=str(CAP_HEADROOM_MULTIPLIER),
-)
-apply_cap_button = Button(fig.add_axes([0.46, 0.05, 0.08, 0.05]), "Apply")
-reset_history_button = Button(fig.add_axes([0.56, 0.05, 0.10, 0.05]), "Reset history")
+canvas_widget = fig.canvas.get_tk_widget()
+canvas_widget.configure(highlightthickness=1, highlightcolor="#1565c0")
+percentile_text = tk.Entry(canvas_widget, highlightthickness=2)
+percentile_text.insert(0, str(CAP_PERCENTILE))
+headroom_text = tk.Entry(canvas_widget, highlightthickness=2)
+headroom_text.insert(0, str(CAP_HEADROOM_MULTIPLIER))
+apply_cap_button = ttk.Button(canvas_widget, text="Apply")
 percentile_label = fig.text(0, 0, "Percentile (%)", ha="right", va="center", fontsize=9)
 headroom_label = fig.text(0, 0, "Headroom ×", ha="right", va="center", fontsize=9)
 offset_method_label = fig.text(0, 0, "Offset method", ha="right", va="center", fontsize=9)
 offset_method_options = ["udp", "w32tm"] if os.name == "nt" else ["udp"]
 offset_method_combo = ttk.Combobox(
-    fig.canvas.get_tk_widget(),
+    canvas_widget,
     values=offset_method_options,
     state="readonly",
     width=9,
 )
 offset_method_combo.set(OFFSET_METHOD)
+reset_history_button = ttk.Button(canvas_widget, text="Reset history")
 cap_config_status = fig.text(
     0.57,
     0.075,
@@ -924,7 +919,6 @@ cap_config_status = fig.text(
 def layout_cap_controls(event=None):
     """Keep widget boxes at fixed pixel dimensions as the window is resized."""
     width_px, height_px = fig.canvas.get_width_height()
-    canvas_widget = fig.canvas.get_tk_widget()
     percentile_width, headroom_width = 100, 100
     button_width, reset_width, status_width = 70, 100, 190
     method_label_width, method_combo_width = 82, 100
@@ -939,13 +933,22 @@ def layout_cap_controls(event=None):
     center_y = (bottom_px + control_height / 2) / height_px
     percentile_label.set_position(((x_px + 88) / width_px, center_y))
     x_px += 96
-    percentile_text.ax.set_position([x_px / width_px, bottom_px / height_px, percentile_width / width_px, control_height / height_px])
+    percentile_text.place(
+        relx=x_px / width_px, rely=1 - (bottom_px + control_height) / height_px,
+        relwidth=percentile_width / width_px, relheight=control_height / height_px,
+    )
     x_px += percentile_width + 18
     headroom_label.set_position(((x_px + 72) / width_px, center_y))
     x_px += 80
-    headroom_text.ax.set_position([x_px / width_px, bottom_px / height_px, headroom_width / width_px, control_height / height_px])
+    headroom_text.place(
+        relx=x_px / width_px, rely=1 - (bottom_px + control_height) / height_px,
+        relwidth=headroom_width / width_px, relheight=control_height / height_px,
+    )
     x_px += headroom_width + 14
-    apply_cap_button.ax.set_position([x_px / width_px, bottom_px / height_px, button_width / width_px, control_height / height_px])
+    apply_cap_button.place(
+        relx=x_px / width_px, rely=1 - (bottom_px + control_height) / height_px,
+        relwidth=button_width / width_px, relheight=control_height / height_px,
+    )
     x_px += button_width + 14
     cap_config_status.set_position((x_px / width_px, (bottom_px + control_height / 2) / height_px))
     x_px += status_width + 14
@@ -958,7 +961,10 @@ def layout_cap_controls(event=None):
         relheight=control_height / height_px,
     )
     x_px += method_combo_width + 14
-    reset_history_button.ax.set_position([x_px / width_px, bottom_px / height_px, reset_width / width_px, control_height / height_px])
+    reset_history_button.place(
+        relx=x_px / width_px, rely=1 - (bottom_px + control_height) / height_px,
+        relwidth=reset_width / width_px, relheight=control_height / height_px,
+    )
 
 
 def on_offset_method_changed(event=None):
@@ -988,9 +994,10 @@ def on_offset_method_changed(event=None):
 
 def mark_field_validity(text_box, valid):
     color = "#888888" if valid else "#c62828"
-    for spine in text_box.ax.spines.values():
-        spine.set_edgecolor(color)
-        spine.set_linewidth(1.0 if valid else 2.0)
+    text_box.configure(
+        highlightbackground=color,
+        highlightcolor="#1565c0" if valid else color,
+    )
     label = percentile_label if text_box is percentile_text else headroom_label
     label.set_color("#333333" if valid else "#c62828")
 
@@ -1018,7 +1025,7 @@ def apply_cap_settings(event=None):
     headroom_valid = True
     errors = []
     try:
-        percentile = float(percentile_text.text)
+        percentile = float(percentile_text.get())
         percentile_valid = math.isfinite(percentile) and 0 < percentile <= 100
     except ValueError:
         percentile_valid = False
@@ -1026,7 +1033,7 @@ def apply_cap_settings(event=None):
         errors.append("percentile must be in (0, 100]")
 
     try:
-        headroom = float(headroom_text.text)
+        headroom = float(headroom_text.get())
         headroom_valid = math.isfinite(headroom) and headroom > 0
     except ValueError:
         headroom_valid = False
@@ -1110,11 +1117,47 @@ def reset_history(event=None):
     fig.canvas.draw_idle()
 
 
-apply_cap_button.on_clicked(apply_cap_settings)
-reset_history_button.on_clicked(reset_history)
+apply_cap_button.configure(command=apply_cap_settings)
+reset_history_button.configure(command=reset_history)
 offset_method_combo.bind("<<ComboboxSelected>>", on_offset_method_changed)
-percentile_text.on_submit(apply_cap_settings)
-headroom_text.on_submit(apply_cap_settings)
+for text_box in (percentile_text, headroom_text):
+    text_box.bind("<Return>", apply_cap_settings)
+    text_box.bind("<FocusOut>", apply_cap_settings)
+
+
+def focus_plot(event):
+    canvas_widget.focus_set()
+    return "break"
+
+
+def focus_first_control(event):
+    percentile_text.focus_set()
+    return "break"
+
+
+def focus_last_control(event):
+    reset_history_button.focus_set()
+    return "break"
+
+
+def focus_method(event):
+    offset_method_combo.focus_set()
+    return "break"
+
+
+reset_history_button.bind("<Tab>", focus_first_control)
+reset_history_button.bind("<Shift-Tab>", focus_method)
+reset_history_button.bind("<ISO_Left_Tab>", focus_method)
+percentile_text.bind("<Shift-Tab>", focus_last_control)
+percentile_text.bind("<ISO_Left_Tab>", focus_last_control)
+for control in (
+    percentile_text, headroom_text, apply_cap_button,
+    offset_method_combo, reset_history_button,
+):
+    control.bind("<Control-Tab>", focus_plot)
+for button in (apply_cap_button, reset_history_button):
+    button.bind("<Return>", lambda event: event.widget.invoke())
+
 layout_cap_controls()
 fig.canvas.mpl_connect("resize_event", layout_cap_controls)
 
