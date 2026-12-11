@@ -17,20 +17,14 @@ import matplotlib.dates as mdates
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 from matplotlib.widgets import TextBox, Button
 
+from ntp_settings import load_settings, save_settings
+
 
 NTP_SERVER = "time.windows.com"
-OFFSET_METHOD = "udp"  # "udp" or "w32tm" (Windows only)
-CAP_PERCENTILE = 95.0
-CAP_HEADROOM_MULTIPLIER = 1.25
-
-if OFFSET_METHOD not in {"udp", "w32tm"}:
-    raise ValueError('OFFSET_METHOD must be "udp" or "w32tm"')
-if OFFSET_METHOD == "w32tm" and os.name != "nt":
-    messagebox.showerror(
-        "NTP Plotter",
-        'OFFSET_METHOD="w32tm" is only available on Windows.',
-    )
-    sys.exit(1)
+SETTINGS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "ntp_plot_settings.json",
+)
 
 # (elapsed time in seconds, sampling interval in seconds)
 SAMPLING_SCHEDULE = [
@@ -185,6 +179,18 @@ def acquire_instance_lock():
 
 
 instance_lock = acquire_instance_lock()
+
+try:
+    settings = load_settings(SETTINGS_FILE)
+except (OSError, UnicodeError, ValueError) as error:
+    message = f"Could not load settings from {SETTINGS_FILE}: {error}"
+    print(message, file=sys.stderr)
+    messagebox.showerror("NTP Plotter", message)
+    sys.exit(1)
+
+OFFSET_METHOD = settings["method"]
+CAP_PERCENTILE = settings["percentile"]
+CAP_HEADROOM_MULTIPLIER = settings["headroom"]
 
 plt.ion()
 
@@ -961,6 +967,9 @@ def on_offset_method_changed(event=None):
     if not selected_method or selected_method == OFFSET_METHOD:
         return
 
+    if not persist_settings(CAP_PERCENTILE, CAP_HEADROOM_MULTIPLIER, selected_method):
+        offset_method_combo.set(OFFSET_METHOD)
+        return
     OFFSET_METHOD = selected_method
     if current_segment[0]:
         start_new_segment()
@@ -984,6 +993,21 @@ def mark_field_validity(text_box, valid):
         spine.set_linewidth(1.0 if valid else 2.0)
     label = percentile_label if text_box is percentile_text else headroom_label
     label.set_color("#333333" if valid else "#c62828")
+
+
+def persist_settings(percentile, headroom, method):
+    try:
+        save_settings(SETTINGS_FILE, {
+            "percentile": percentile,
+            "headroom": headroom,
+            "method": method,
+        })
+    except (OSError, ValueError) as error:
+        message = f"Could not save settings to {SETTINGS_FILE}: {error}"
+        print(message, file=sys.stderr)
+        messagebox.showerror("NTP Plotter", message)
+        return False
+    return True
 
 
 def apply_cap_settings(event=None):
@@ -1017,6 +1041,8 @@ def apply_cap_settings(event=None):
         fig.canvas.draw_idle()
         return
 
+    if not persist_settings(percentile, headroom, OFFSET_METHOD):
+        return
     CAP_PERCENTILE = percentile
     CAP_HEADROOM_MULTIPLIER = headroom
     cap_config_status.set_text(f"Cap: {CAP_PERCENTILE:g}% × {CAP_HEADROOM_MULTIPLIER:g}")
@@ -1203,8 +1229,6 @@ while running:
     if sample_time is not None:
         sample_events = list(pending_sample_events)
         pending_sample_events.clear()
-        for sample_event in sample_events:
-            mark_event(plot_time, sample_event["label"], sample_event["color"])
 
         status_indicator.set_text("Connected")
         status_indicator.set_bbox({
@@ -1220,6 +1244,9 @@ while running:
             plot_time -= timedelta(days=1)
         elif wall_end - plot_time > timedelta(hours=12):
             plot_time += timedelta(days=1)
+
+        for sample_event in sample_events:
+            mark_event(plot_time, sample_event["label"], sample_event["color"])
 
         # A backward system-clock adjustment should begin a separate line.
         # A multi-day sampling gap no longer gets mistaken for a date rollover.

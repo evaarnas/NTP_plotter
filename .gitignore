@@ -1,3 +1,4 @@
 ﻿/*.log
 /ntp_plot_history.jsonl
 /ntp_plotter.lock
+/ntp_plot_settings.json

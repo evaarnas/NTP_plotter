@@ -48,6 +48,10 @@ saves measurements in `ntp_plot_history.jsonl` next to the script and reloads
 them when it starts. Click **Reset history** to clear the displayed data and
 remove the saved history. Only one instance can run at a time; starting a second
 one shows an error dialog and exits.
+The applied percentile and headroom and the selected offset method are saved
+in `ntp_plot_settings.json` next to the script and restored on startup.
+Resetting history does not reset these settings. Invalid or unreadable settings
+are reported at startup; correct or remove the settings file to use the app.
 
 ## Plot and sampling
 
